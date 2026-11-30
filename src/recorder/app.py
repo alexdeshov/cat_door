@@ -80,6 +80,7 @@ from src.recorder.events import (
 from src.recorder.ffmpeg import extract_frame, probe_stream
 from src.recorder.frames import active_hwaccel, rgb_frame_stream
 from src.recorder.preview import annotate_detections, preview_path, publish_preview
+from src.recorder.retention import start_retention_worker
 from src.recorder.status import recorder_status_path, write_recorder_status
 
 DATABASE_STARTUP_ATTEMPTS = 3
@@ -331,6 +332,7 @@ def _disk_status(settings: Settings) -> dict[str, object]:
     return {
         "disk_free_gb": round(free_gb, 1),
         "disk_low": free_gb < settings.disk_min_free_gb,
+        "disk_min_free_gb": settings.disk_min_free_gb,
     }
 
 
@@ -1549,6 +1551,14 @@ def run(*, once: bool = False, probe_seconds: float | None = None) -> None:
         settings.automatic_capture_dry_run = True
         monitor_automatic(settings, probe_seconds, notifier)
         return
+    # Срок хранения проходов: без него том данных заполнился, и рекордер
+    # перестал записывать проходы (2026-11-26). Отдельный поток — первая уборка
+    # сносит тысячи каталогов, рабочий цикл ждать её не должен.
+    start_retention_worker(
+        settings.resolved_database_path,
+        settings.data_dir,
+        settings.event_retention_days,
+    )
     # Readiness is announced only once the paths are known to work: under
     # Type=notify systemd holds the unit in `activating` until READY=1 arrives,
     # so an unusable data directory shows up as a failed start instead of a
