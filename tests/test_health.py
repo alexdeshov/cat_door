@@ -36,6 +36,9 @@ REFERENCE_STATUS = {
     "hwaccel_actual": "vaapi",
     "frames_per_second": {"face": 12.1, "side": 6.0},
     "inference_ms": 13.5,
+    "disk_free_gb": 120.0,
+    "disk_low": False,
+    "disk_min_free_gb": 2.0,
 }
 
 REFERENCE_CONFIG = {
@@ -413,3 +416,21 @@ def test_a_backup_that_never_reported_is_unknown_not_fine() -> None:
     groups = build(backup_status=None)
 
     assert find(groups, "backup_last_run").status == "unknown"
+
+
+def test_refused_recording_is_its_own_loud_failure() -> None:
+    """26.11–30.11 проходы терялись под примелькавшимся «диск занят на 99%»."""
+    groups = build(
+        recorder_status={**REFERENCE_STATUS, "disk_free_gb": 1.9, "disk_low": True},
+    )
+
+    check = find(groups, "event_recording")
+    assert check.status == "fail"
+    assert "НЕ пишутся" in check.actual
+    assert "1.9 ГБ" in check.actual
+
+
+def test_recording_state_unknown_without_a_report() -> None:
+    status = {k: v for k, v in REFERENCE_STATUS.items() if k != "disk_low"}
+
+    assert find(build(recorder_status=status), "event_recording").status == "unknown"

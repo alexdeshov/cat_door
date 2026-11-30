@@ -239,7 +239,34 @@ def detector_checks(status: dict[str, Any], config: dict[str, Any]) -> HealthGro
                 "Настройка может говорить одно, а конвейер делать другое — это уже случалось.",
             )
         )
+    checks.append(_recording_check(status))
     return HealthGroup("Кошачий контур", checks)
+
+
+def _recording_check(status: dict[str, Any]) -> Check:
+    """Пишет ли рекордер проходы вообще.
+
+    Отдельно от строки про диск (2026-11-30): напоминание «диск занят на 99%»
+    шло с 4 ноября и примелькалось, а то, что с 26.11 рекордер отказывался от
+    каждого прохода и уведомления кончились, не говорило ни одно сообщение.
+    """
+    low = status.get("disk_low")
+    free = status.get("disk_free_gb")
+    minimum = status.get("disk_min_free_gb")
+    expected = "пишутся" if minimum is None else f"пишутся, свободно от {minimum} ГБ"
+    if low is None:
+        return Check("event_recording", "Запись проходов", expected, "—", "unknown")
+    if not low:
+        return Check("event_recording", "Запись проходов", expected, "пишутся", "ok")
+    return Check(
+        "event_recording",
+        "Запись проходов",
+        expected,
+        f"НЕ пишутся: свободно {_text(free, ' ГБ')} — проходы и уведомления теряются",
+        "fail",
+        "Рекордер отказывается от записи, пока места меньше порога. Срок хранения "
+        "чистит неразмеченные проходы; если не помог — место съело другое.",
+    )
 
 
 def gate_checks(stats: dict[str, Any] | None, configured_device: str | None) -> HealthGroup:
